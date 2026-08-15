@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ScriptHub</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1117;color:#f0f6fc;font-family:Arial,sans-serif}
+header{height:64px;background:#010409;border-bottom:1px solid #30363d;display:flex;align-items:center;padding:0 22px;gap:18px}
+.logo{font-size:21px;font-weight:700}.logo b{color:#58a6ff}.muted{color:#8b949e}.wrap{max-width:1100px;margin:30px auto;padding:0 18px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:10px;overflow:hidden;margin-bottom:18px}.body{padding:18px}.head{padding:14px 16px;border-bottom:1px solid #30363d;display:flex;justify-content:space-between;align-items:center;gap:10px}
+input,textarea{width:100%;background:#0d1117;color:#f0f6fc;border:1px solid #30363d;border-radius:7px;padding:11px;outline:none}
+input:focus,textarea:focus{border-color:#2f81f7}textarea{min-height:400px;resize:vertical;direction:ltr;text-align:left;font:14px/1.6 Consolas,monospace}
+button{background:#21262d;color:#f0f6fc;border:1px solid #30363d;border-radius:7px;padding:9px 14px;cursor:pointer;font-weight:600}
+button:hover{filter:brightness(1.15)}.primary{background:#238636;border-color:#2ea043}.blue{background:#2f81f7;border-color:#2f81f7}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
+.file{font-family:Consolas,monospace;color:#58a6ff}.small{font-size:12px}
+.code{direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-word;padding:20px;min-height:400px;background:#0d1117;font:14px/1.6 Consolas,monospace;overflow:auto}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}.loginbox{width:min(420px,100%);padding:28px;background:#161b22;border:1px solid #30363d;border-radius:10px}
+.hidden{display:none!important}.field{margin-bottom:14px}.field label{display:block;margin-bottom:7px;font-size:14px}
+a{color:#58a6ff;text-decoration:none}.item{padding:13px 0;border-bottom:1px solid #21262d}
+.notice{padding:12px;border:1px solid #30363d;border-radius:7px;color:#8b949e;margin-bottom:14px}
+.error{color:#f85149}.success{color:#3fb950}
+</style>
+</head>
+<body>
+<div id="login" class="login">
+ <div class="loginbox">
+  <h1>Script<b style="color:#58a6ff">Hub</b></h1>
+  <p class="muted">لوحة خاصة لإدارة سكربتاتك.</p>
+  <div class="field"><label>كلمة المرور</label><input id="password" type="password" placeholder="Password"></div>
+  <button class="blue" style="width:100%" onclick="login()">دخول</button>
+  <p id="loginMsg" class="small error"></p>
+ </div>
+</div>
+
+<div id="app" class="hidden">
+<header><div class="logo">Script<b>Hub</b></div><span class="muted">Private script hosting</span><button style="margin-right:auto" onclick="logout()">خروج</button></header>
+<main class="wrap">
+ <div class="row between">
+  <div><h2>ScriptHub</h2><div class="muted">أنشئ ملفات Lua واحصل على رابط RAW عام.</div></div>
+  <button class="primary" onclick="newFile()">+ سكربت جديد</button>
+ </div>
+
+ <section class="card">
+  <div class="head"><b id="editorTitle">إنشاء ملف</b><span class="small muted">Lua</span></div>
+  <div class="body">
+   <div class="field"><label>اسم الملف</label><input id="name" value="script.lua"></div>
+   <div class="field"><label>الكود</label><textarea id="code" spellcheck="false" placeholder="-- Lua code"></textarea></div>
+   <div class="row">
+    <button class="primary" onclick="save()">حفظ</button>
+    <button onclick="newFile()">مسح</button>
+   </div>
+   <p id="saveMsg" class="small"></p>
+  </div>
+ </section>
+
+ <section class="card">
+  <div class="head"><b>ملفاتك</b><span id="count" class="small muted">0</span></div>
+  <div class="body">
+   <input id="search" placeholder="بحث..." oninput="render()">
+   <div id="files" style="margin-top:10px"></div>
+  </div>
+ </section>
+
+ <section id="viewer" class="card hidden">
+  <div class="head">
+   <span id="viewName" class="file"></span>
+   <div class="row">
+    <button onclick="copyCurrent()">نسخ RAW</button>
+    <button class="blue" onclick="openRawCurrent()">VIEW RAW</button>
+    <button onclick="editCurrent()">تعديل</button>
+    <button onclick="closeViewer()">إغلاق</button>
+   </div>
+  </div>
+  <div id="viewCode" class="code"></div>
+  <div class="body"><div class="small muted">RAW URL</div><input id="rawUrl" readonly onclick="this.select()"></div>
+ </section>
+</main>
+</div>
+
+<script>
+let token=sessionStorage.getItem("token")||"", current=null, editing=null;
+const $=id=>document.getElementById(id);
+
+async function api(path,opts={}) {
+ opts.headers=Object.assign({"Content-Type":"application/json"},opts.headers||{});
+ if(token) opts.headers.Authorization="Bearer "+token;
+ const r=await fetch(path,opts);
+ let d={}; try{d=await r.json()}catch{}
+ if(!r.ok) throw new Error(d.error||"Request failed");
+ return d;
+}
+async function login(){
+ try{
+  const d=await api("/api/login",{method:"POST",body:JSON.stringify({password:$("password").value})});
+  token=d.token;sessionStorage.setItem("token",token);showApp();render();
+ }catch(e){$("loginMsg").textContent=e.message}
+}
+$("password").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
+function showApp(){$("login").classList.add("hidden");$("app").classList.remove("hidden")}
+function logout(){sessionStorage.removeItem("token");location.reload()}
+async function render(){
+ try{
+  const d=await api("/api/scripts");
+  const q=$("search").value.toLowerCase();
+  const arr=d.scripts.filter(x=>x.name.toLowerCase().includes(q));
+  $("count").textContent=d.scripts.length+" ملف";
+  $("files").innerHTML=arr.length?arr.map(x=>`
+   <div class="item row between">
+    <div><div class="file">${esc(x.name)}</div><div class="small muted">${new Date(x.createdAt).toLocaleString("ar-SA")}</div></div>
+    <div class="row">
+     <button onclick="view('${x.id}')">VIEW</button>
+     <button class="blue" onclick="raw('${x.id}')">RAW</button>
+     <button onclick="edit('${x.id}')">تعديل</button>
+     <button onclick="removeFile('${x.id}')">حذف</button>
+    </div>
+   </div>`).join(""):'<div class="muted" style="padding:14px 0">لا توجد ملفات.</div>';
+ }catch(e){if(e.message==="Unauthorized")logout()}
+}
+async function save(){
+ let name=$("name").value.trim()||"script.lua"; if(!/\.lua$/i.test(name))name+=".lua";
+ let code=$("code").value;
+ if(!code.trim()){alert("أدخل الكود.");return}
+ try{
+  let d;
+  if(editing)d=await api("/api/scripts/"+editing,{method:"PUT",body:JSON.stringify({name,code})});
+  else d=await api("/api/scripts",{method:"POST",body:JSON.stringify({name,code})});
+  $("saveMsg").className="small success";$("saveMsg").textContent="تم الحفظ.";
+  editing=null;openViewData(d.script);render();
+ }catch(e){$("saveMsg").className="small error";$("saveMsg").textContent=e.message}
+}
+async function view(id){try{const d=await api("/api/scripts/"+id);openViewData(d.script)}catch(e){alert(e.message)}}
+function openViewData(x){
+ current=x.id;$("viewName").textContent=x.name;$("viewCode").textContent=x.code;
+ $("rawUrl").value=location.origin+"/raw/"+x.id;$("viewer").classList.remove("hidden");
+ history.replaceState(null,"","#/view/"+x.id);
+}
+async function raw(id){location.href="/raw/"+id}
+function openRawCurrent(){if(current)window.open("/raw/"+current,"_blank")}
+async function copyCurrent(){
+ if(!current)return;try{
+  const d=await api("/api/scripts/"+current);await navigator.clipboard.writeText(d.script.code);alert("تم نسخ RAW.");
+ }catch(e){alert(e.message)}
+}
+async function edit(id){
+ try{const d=await api("/api/scripts/"+id),x=d.script;editing=id;$("name").value=x.name;$("code").value=x.code;$("editorTitle").textContent="تعديل "+x.name;scrollTo({top:0,behavior:"smooth"})}catch(e){alert(e.message)}
+}
+function editCurrent(){if(current)edit(current)}
+async function removeFile(id){
+ if(!confirm("هل تريد حذف الملف؟"))return;
+ try{await api("/api/scripts/"+id,{method:"DELETE"});closeViewer();render()}catch(e){alert(e.message)}
+}
+function closeViewer(){$("viewer").classList.add("hidden");current=null;history.replaceState(null,"",location.pathname)}
+function newFile(){editing=null;$("editorTitle").textContent="إنشاء ملف";$("name").value="script.lua";$("code").value="";$("saveMsg").textContent="";scrollTo({top:0,behavior:"smooth"})}
+function esc(s){return s.replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]))}
+(async()=>{if(token){try{await api("/api/me");showApp();render()}catch{logout()}}})();
+</script>
+</body>
+</html>
